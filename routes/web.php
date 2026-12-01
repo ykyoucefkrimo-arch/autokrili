@@ -10,6 +10,8 @@ use App\Http\Controllers\Admin\VehicleController as AdminVehicleController;
 use App\Http\Controllers\Agency\DashboardController as AgencyDashboardController;
 use App\Http\Controllers\Agency\BookingController as AgencyBookingController;
 use App\Http\Controllers\Agency\CalendarController;
+use App\Http\Controllers\Agency\FleetController;
+use App\Http\Controllers\Agency\FleetRecordController;
 use App\Http\Controllers\Agency\PendingController;
 use App\Http\Controllers\Agency\ReviewController as AgencyReviewController;
 use App\Http\Controllers\Agency\SettingsController;
@@ -211,6 +213,16 @@ Route::middleware(['auth'])->prefix('agence')->name('agency.')->group(function (
         // Parametres de l'agence : profil, position, horaires, conditions.
         Route::get('parametres', [SettingsController::class, 'edit'])->name('settings');
         Route::post('parametres', [SettingsController::class, 'update'])->name('settings.update');
+
+        // Gestion de flotte : état du jour, papiers, entretiens, location au comptoir.
+        Route::get('flotte', [FleetController::class, 'index'])->name('fleet.index');
+        Route::post('flotte/locations', [FleetController::class, 'storeRental'])->name('fleet.rentals.store');
+        Route::get('flotte/{vehicle}', [FleetController::class, 'show'])->name('fleet.show');
+        Route::put('flotte/{vehicle}', [FleetController::class, 'update'])->name('fleet.update');
+        Route::post('flotte/{vehicle}/documents', [FleetRecordController::class, 'storeDocument'])->name('fleet.documents.store');
+        Route::delete('flotte/{vehicle}/documents/{document}', [FleetRecordController::class, 'destroyDocument'])->name('fleet.documents.destroy');
+        Route::post('flotte/{vehicle}/entretiens', [FleetRecordController::class, 'storeMaintenance'])->name('fleet.maintenances.store');
+        Route::delete('flotte/{vehicle}/entretiens/{maintenance}', [FleetRecordController::class, 'destroyMaintenance'])->name('fleet.maintenances.destroy');
 
         // Calendrier et blocages manuels
         Route::get('calendrier', [CalendarController::class, 'index'])->name('calendar');

@@ -162,12 +162,21 @@ class BookingService
         return $booking->refresh();
     }
 
-    /** Vehicle handed over. */
-    public function start(Booking $booking): Booking
+    /**
+     * Vehicle handed over. The odometer reading is optional — the button must
+     * keep working for an agency that does not track it — but when given it
+     * moves the vehicle's mileage, which is what maintenance alerts read.
+     */
+    public function start(Booking $booking, ?int $mileage = null): Booking
     {
         $this->assertStatus($booking, [Booking::STATUS_CONFIRMED], 'marquer comme parti');
 
-        $booking->update(['status' => Booking::STATUS_IN_PROGRESS, 'started_at' => now()]);
+        $booking->update([
+            'status' => Booking::STATUS_IN_PROGRESS,
+            'started_at' => now(),
+            'start_mileage' => $mileage,
+        ]);
+        $booking->vehicle?->recordMileage($mileage);
 
         return $booking->refresh();
     }
@@ -176,13 +185,107 @@ class BookingService
      * Vehicle returned. The dates stop blocking the calendar at this point,
      * which is what lets an agency re-rent a car brought back early.
      */
-    public function complete(Booking $booking): Booking
+    public function complete(Booking $booking, ?int $mileage = null): Booking
     {
         $this->assertStatus($booking, [Booking::STATUS_IN_PROGRESS], 'marquer comme rendu');
 
-        $booking->update(['status' => Booking::STATUS_COMPLETED, 'completed_at' => now()]);
+        // Un compteur de retour plus bas que celui du départ est une faute de
+        // frappe : l'accepter donnerait une location à kilométrage négatif.
+        if ($mileage !== null && $booking->start_mileage !== null && $mileage < $booking->start_mileage) {
+            throw new RuntimeException(
+                "Le kilométrage de retour ({$mileage} km) est inférieur à celui du départ ({$booking->start_mileage} km)."
+            );
+        }
+
+        $booking->update([
+            'status' => Booking::STATUS_COMPLETED,
+            'completed_at' => now(),
+            'end_mileage' => $mileage,
+        ]);
+        $booking->vehicle?->recordMileage($mileage);
 
         return $booking->refresh();
+    }
+
+    /**
+     * Une location conclue au comptoir ou au téléphone (gestion de flotte,
+     * 2026-12-01).
+     *
+     * Elle passe par le même moteur que le site, sous verrou : c'est ce qui
+     * empêche de louer au comptoir une voiture qu'un client du site vient de
+     * réserver. Elle naît confirmée — l'agence est l'auteur de la décision —,
+     * ou déjà en cours si le client repart avec la voiture.
+     *
+     * Le prix est celui que l'agence a convenu avec son client : au comptoir,
+     * le tarif se négocie, et c'est l'agence qui fixe ses prix. Aucun compte
+     * client n'est créé, aucun courriel n'est envoyé : la personne est devant
+     * le gérant.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function recordCounterRental(Vehicle $vehicle, array $data): Booking
+    {
+        return DB::transaction(function () use ($vehicle, $data) {
+            $start = Carbon::parse($data['start_date'])->toDateString();
+            $end = Carbon::parse($data['end_date'])->toDateString();
+
+            if (! $this->availability->isAvailableForUpdate($vehicle, $start, $end)) {
+                throw new RuntimeException(
+                    'Ce véhicule est déjà réservé ou bloqué sur une partie de ces dates.'
+                );
+            }
+
+            $departNow = (bool) ($data['depart_now'] ?? false);
+            if ($departNow && $start !== now()->toDateString()) {
+                throw new RuntimeException('Un départ immédiat doit commencer aujourd’hui.');
+            }
+
+            $days = $this->countDays($start, $end);
+            $total = (int) $data['total_price_dzd'];
+            $mileage = isset($data['start_mileage']) ? (int) $data['start_mileage'] : null;
+
+            $booking = Booking::create([
+                'booking_reference' => $this->nextReference(),
+                'vehicle_id' => $vehicle->id,
+                'agency_id' => $vehicle->agency_id,
+                'source' => Booking::SOURCE_COUNTER,
+                'client_id' => null,
+
+                'start_date' => $start,
+                'end_date' => $end,
+                'total_days' => $days,
+                'pickup_location' => $vehicle->pickupCommune?->name_fr,
+                'dropoff_location' => $vehicle->pickupCommune?->name_fr,
+
+                'client_name' => $data['client_name'],
+                'client_phone' => $data['client_phone'],
+                'driver_license_number' => $data['driver_license_number'] ?? null,
+                'client_note' => $data['note'] ?? null,
+
+                'with_driver' => false,
+                'vehicle_price_dzd' => $total,
+                'driver_price_dzd' => 0,
+                'total_price_dzd' => $total,
+                'deposit_dzd' => (int) ($data['deposit_dzd'] ?? 0),
+                'price_breakdown' => [[
+                    'label' => 'Prix convenu au comptoir',
+                    'quantity' => $days,
+                    'unit_price' => intdiv($total, max(1, $days)),
+                    'total' => $total,
+                ]],
+
+                'status' => $departNow ? Booking::STATUS_IN_PROGRESS : Booking::STATUS_CONFIRMED,
+                'confirmed_at' => now(),
+                'started_at' => $departNow ? now() : null,
+                'start_mileage' => $departNow ? $mileage : null,
+            ]);
+
+            if ($departNow) {
+                $vehicle->recordMileage($mileage);
+            }
+
+            return $booking;
+        });
     }
 
     /**

@@ -1357,3 +1357,117 @@ une étape antérieure resterait invisible — ce qui vaut pour les dates comme
 pour le nom, pas seulement pour le téléphone.
 
 **276 tests, 1384 assertions.**
+
+## 2026-12-01 — Gestion de flotte des agences
+
+Demande du propriétaire : un tableau de bord par agence pour gérer sa flotte,
+locations comprises, avec l'entretien et l'expiration de l'assurance.
+
+### Ce qui existe
+
+**Ma flotte** — `/agence/flotte`. Sept chiffres (véhicules, en location,
+disponibles, immobilisés, occupation sur 30 jours, locations et dépenses du
+mois), les **alertes** triées du plus grave au plus proche, la liste
+**Aujourd'hui** (départs et retours à traiter, retards compris, avec le relevé
+du compteur et le bouton en un geste), puis le tableau des voitures : état du
+jour, compteur, échéances d'assurance et de contrôle technique colorées,
+prochain entretien, occupation. Sur téléphone, une carte par voiture.
+
+**Fiche véhicule** — `/agence/flotte/{id}`. Immatriculation et compteur
+modifiables, ce que la voiture a rapporté, ce qu'elle a coûté et le résultat,
+ses papiers (assurance, contrôle technique, vignette, autre), ses entretiens
+(vidange, pneus, freins, courroie, révision, réparation, carrosserie) avec le
+prochain passage à une date **ou** à un kilométrage, et l'historique de ses
+locations avec les kilomètres parcourus.
+
+**Location au comptoir** — un client venu à l'agence ou au téléphone. Elle
+passe par le même moteur de disponibilité que le site, sous verrou : on ne peut
+pas louer au comptoir une voiture qu'un client du site vient de réserver, et
+les dates disparaissent du site aussitôt. Prix pré-rempli au tarif journalier,
+modifiable ; départ immédiat possible avec le compteur.
+
+**Compteur au départ et au retour** — champ facultatif à côté des boutons
+« Départ effectué » et « Retour effectué », sur la réservation comme dans la
+liste du jour.
+
+**Résumé sur « Mon agence »** — l'état du jour et les trois premières alertes.
+
+### Décisions prises en construisant
+
+**Un renouvellement est une nouvelle ligne.** Le papier en vigueur est le plus
+récent de son type ; l'ancien reste comme historique (et comme dépense). Le
+bouton « Renouveler » pré-remplit le type, l'assureur et la date de début.
+
+**Les alertes sont calculées, jamais stockées.** Une alerte enregistrée
+survivrait au renouvellement qui l'a rendue fausse. Seuils : 30 jours, 1 000 km.
+`danger` pour ce qui est dépassé, `warning` pour ce qui approche.
+
+**Le compteur ne recule jamais par un relevé** (`Vehicle::recordMileage`) : une
+saisie plus basse est une faute de frappe et ferait réapparaître une vidange
+faite. Seule la correction manuelle sur la fiche peut le baisser. Un retour plus
+bas que le départ est refusé avec les deux chiffres.
+
+**Une location au comptoir n'est pas une demande du site** (`bookings.source` =
+`counter`). Elle naît confirmée, sans compte client et sans courriel : la
+personne est devant le gérant. Les **statistiques** de la plateforme
+l'ignorent — sinon le taux de conversion compterait des locations venues
+d'annonces que personne n'a vues. Le tableau de flotte, lui, compte tout.
+
+**Une assurance expirée n'empêche pas de louer, elle avertit.** Le formulaire
+affiche l'alerte en rouge pour la voiture choisie. Bloquer serait plus sûr,
+mais le renouvellement peut être fait et pas encore saisi : décision laissée au
+propriétaire.
+
+**Les dates se comparent par `whereDate` dans `FleetService`.** SQLite range
+une colonne `date` sous la forme « 2026-12-01 00:00:00 », qu'une comparaison
+de texte avec « 2026-12-01 » place après le jour même : une location qui
+commençait aujourd'hui disparaissait du tableau dans les tests. MySQL n'est pas
+concerné, mais le code doit être juste sur les deux.
+
+**Menu agence sur une ligne.** Dix liens faisaient passer « Tableau de bord » et
+« Mon agence » sur deux lignes à 1440 px : `whitespace-nowrap` sur `NavLink`,
+espacement réduit.
+
+### Données de démonstration
+
+`DemoFleetSeeder` (appelé par `DatabaseSeeder`) : immatriculations, compteurs,
+assurance, contrôle technique, vignette et vidange pour chaque voiture des
+agences approuvées, avec une assurance expirée, une autre à douze jours, un
+contrôle technique à quinze jours et une vidange à 600 km ; plus une location au
+comptoir en cours par agence. Il ne touche qu'aux voitures sans papiers : relancé,
+il ne double rien.
+
+### Ce qui a été vérifié
+
+**21 tests** (`FleetTest`) : cloisonnement entre agences (fiche, papiers,
+location), suppression d'un papier présenté sous une autre voiture refusée,
+agence suspendue en lecture seule, assurance expirée urgente et échéance proche
+à prévoir, renouvellement qui éteint l'alerte, vidange au kilométrage puis
+dépassée, dernier entretien de chaque type seul retenu, comptes du jour (en
+location, au garage, disponibles), retour en retard, location au comptoir
+confirmée sans compte ni courriel, dates bloquées sur le site, double location
+refusée, départ immédiat avec compteur, statistiques du site non gonflées,
+retour plus bas que le départ refusé, boutons sans kilométrage intacts, compteur
+qui avance avec l'entretien sans jamais reculer, prochain kilométrage incohérent
+refusé, papier sans date de début accepté, résultat d'une voiture.
+**303 tests verts, 1480 assertions.**
+
+**Dans le navigateur**, sur la base locale avec les données de démonstration :
+tableau et fiche à 1440 et 390 px, aucun débordement, aucune erreur JavaScript ;
+location au comptoir saisie par le formulaire (prix pré-rempli 4 × 9 500 DA,
+départ immédiat) ; location du jour passée dans « Départs » puis partie avec
+le compteur relevé ; retour à 25 000 km refusé (départ 26 010), retour à
+26 480 km accepté, « 470 km parcourus » affiché ; avertissement d'assurance
+expirée dans le formulaire.
+
+**Pas vérifié** : un vrai téléphone, et la production (rien n'est déployé).
+
+### Ce qui reste
+
+- **Rappels par courriel** des échéances (J-30, J-7) : la commande s'écrit en
+  une heure, mais le planificateur ne tourne toujours pas sur Hostinger.
+- **Pièces jointes** (scan de l'attestation d'assurance, de la carte grise).
+- **Dépenses diverses** (carburant, lavage, amendes) : seuls entretiens et
+  papiers comptent aujourd'hui.
+- **Bloquer la location** d'une voiture à l'assurance expirée, si le
+  propriétaire le souhaite.

@@ -23,7 +23,8 @@ class Vehicle extends Model
     public const FUELS = ['essence', 'diesel', 'gpl', 'hybride', 'electrique'];
 
     protected $fillable = [
-        'agency_id', 'brand', 'model', 'year', 'slug', 'category', 'transmission',
+        'agency_id', 'brand', 'model', 'year', 'plate_number', 'current_mileage',
+        'slug', 'category', 'transmission',
         'fuel', 'seats', 'doors', 'air_conditioning', 'mileage_limit_per_day',
         'description', 'pickup_wilaya_id', 'pickup_commune_id',
         'with_driver_available', 'driver_price_per_day',
@@ -67,6 +68,28 @@ class Vehicle extends Model
     public function bookings(): HasMany
     {
         return $this->hasMany(Booking::class);
+    }
+
+    public function documents(): HasMany
+    {
+        return $this->hasMany(VehicleDocument::class);
+    }
+
+    public function maintenances(): HasMany
+    {
+        return $this->hasMany(VehicleMaintenance::class);
+    }
+
+    /**
+     * Le compteur ne recule jamais : un relevé plus bas que le dernier connu
+     * est une faute de frappe, et l'enregistrer ferait réapparaître une
+     * vidange déjà faite.
+     */
+    public function recordMileage(?int $mileage): void
+    {
+        if ($mileage !== null && $mileage > (int) $this->current_mileage) {
+            $this->forceFill(['current_mileage' => $mileage])->save();
+        }
     }
 
     public function pickupWilaya(): BelongsTo

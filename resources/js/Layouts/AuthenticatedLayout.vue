@@ -31,7 +31,7 @@ const showingNavigationDropdown = ref(false);
 
                             <!-- Navigation Links -->
                             <div
-                                class="hidden space-x-8 sm:-my-px sm:ms-10 sm:flex"
+                                class="hidden space-x-5 sm:-my-px sm:ms-8 sm:flex"
                             >
                                 <NavLink
                                     :href="route('dashboard')"
@@ -87,6 +87,13 @@ const showingNavigationDropdown = ref(false);
                                     :active="route().current('agency.dashboard')"
                                 >
                                     Mon agence
+                                </NavLink>
+                                <NavLink
+                                    v-if="$page.props.auth.agency?.status === 'approved'"
+                                    :href="route('agency.fleet.index')"
+                                    :active="route().current('agency.fleet.*')"
+                                >
+                                    Ma flotte
                                 </NavLink>
                                 <NavLink
                                     v-if="$page.props.auth.agency?.status === 'approved'"
@@ -271,6 +278,13 @@ const showingNavigationDropdown = ref(false);
                             :active="route().current('admin.users.*')"
                         >
                             Utilisateurs
+                        </ResponsiveNavLink>
+                        <ResponsiveNavLink
+                            v-if="$page.props.auth.agency?.status === 'approved'"
+                            :href="route('agency.fleet.index')"
+                            :active="route().current('agency.fleet.*')"
+                        >
+                            Ma flotte
                         </ResponsiveNavLink>
                         <ResponsiveNavLink
                             v-if="$page.props.auth.agency?.status === 'approved'"

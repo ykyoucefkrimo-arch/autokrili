@@ -86,16 +86,30 @@ class BookingController extends Controller
             'Demande refusée : les dates sont de nouveau libres.');
     }
 
-    public function start(Booking $booking): RedirectResponse
+    public function start(Request $request, Booking $booking): RedirectResponse
     {
-        return $this->transition($booking, fn () => $this->bookings->start($booking),
+        $mileage = $this->mileage($request);
+
+        return $this->transition($booking, fn () => $this->bookings->start($booking, $mileage),
             'Départ enregistré.');
     }
 
-    public function complete(Booking $booking): RedirectResponse
+    public function complete(Request $request, Booking $booking): RedirectResponse
     {
-        return $this->transition($booking, fn () => $this->bookings->complete($booking),
+        $mileage = $this->mileage($request);
+
+        return $this->transition($booking, fn () => $this->bookings->complete($booking, $mileage),
             'Retour enregistré : le véhicule est de nouveau disponible.');
+    }
+
+    /** Le relevé du compteur, facultatif au départ comme au retour. */
+    private function mileage(Request $request): ?int
+    {
+        $data = $request->validate([
+            'mileage' => ['nullable', 'integer', 'min:0', 'max:2000000'],
+        ], ['mileage.integer' => 'Le kilométrage est un nombre entier de kilomètres.']);
+
+        return isset($data['mileage']) ? (int) $data['mileage'] : null;
     }
 
     public function cancel(Request $request, Booking $booking): RedirectResponse
@@ -166,6 +180,7 @@ class BookingController extends Controller
             'id' => $booking->id,
             'reference' => $booking->booking_reference,
             'status' => $booking->status,
+            'source' => $booking->source,
             'vehicle' => $booking->vehicle?->title(),
             'client_name' => $booking->client_name,
             'client_phone' => $booking->client_phone,
@@ -191,6 +206,9 @@ class BookingController extends Controller
             'vehicle_price_dzd' => $booking->vehicle_price_dzd,
             'driver_price_dzd' => $booking->driver_price_dzd,
             'deposit_dzd' => $booking->deposit_dzd,
+            'start_mileage' => $booking->start_mileage,
+            'end_mileage' => $booking->end_mileage,
+            'current_mileage' => $booking->vehicle?->current_mileage,
             'price_breakdown' => $booking->price_breakdown ?? [],
             'cancellation_reason' => $booking->cancellation_reason,
             'cancelled_by' => $booking->cancelled_by,

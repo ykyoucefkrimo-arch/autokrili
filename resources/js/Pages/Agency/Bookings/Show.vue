@@ -35,8 +35,16 @@ const submitReason = () => {
     });
 };
 
+// Le compteur relevé au départ et au retour : facultatif, mais c'est lui qui
+// fait avancer le kilométrage de la voiture et les alertes de vidange.
+const mileage = ref('');
+
 const act = (action) =>
-    router.post(route(`agency.bookings.${action}`, props.booking.id), {}, { preserveScroll: true });
+    router.post(
+        route(`agency.bookings.${action}`, props.booking.id),
+        ['start', 'complete'].includes(action) && mileage.value !== '' ? { mileage: mileage.value } : {},
+        { preserveScroll: true, onSuccess: () => (mileage.value = '') },
+    );
 </script>
 
 <template>
@@ -67,13 +75,25 @@ const act = (action) =>
                     <span class="rounded-full px-2.5 py-1 text-xs font-medium" :class="STATUSES[booking.status].classes">
                         {{ STATUSES[booking.status].label }}
                     </span>
-                    <p class="text-sm text-gray-600">Demande reçue le {{ booking.created_at }}</p>
+                    <p class="text-sm text-gray-600">
+                        {{ booking.source === 'counter' ? 'Saisie le' : 'Demande reçue le' }} {{ booking.created_at }}
+                    </p>
                     <p v-if="booking.expires_in_hours !== null" class="text-sm font-medium"
                         :class="booking.expires_in_hours <= 6 ? 'text-red-600' : 'text-amber-700'">
                         Réponse attendue sous {{ booking.expires_in_hours }} h
                     </p>
 
-                    <div v-if="canWrite" class="ml-auto flex flex-wrap gap-2">
+                    <span v-if="booking.source === 'counter'"
+                        class="rounded-full bg-marque-50 px-2.5 py-1 text-xs font-medium text-marque-700">
+                        Location au comptoir
+                    </span>
+
+                    <div v-if="canWrite" class="ml-auto flex flex-wrap items-center gap-2">
+                        <input v-if="['confirmed', 'in_progress'].includes(booking.status)" v-model="mileage"
+                            type="number" min="0" inputmode="numeric"
+                            :placeholder="booking.current_mileage ? `Compteur (${price(booking.current_mileage)} km)` : 'Compteur (km)'"
+                            aria-label="Kilométrage au compteur"
+                            class="w-44 rounded-md border-gray-300 py-1.5 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500" />
                         <button v-if="booking.status === 'pending'" @click="act('confirm')"
                             class="rounded bg-green-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-green-700">
                             Accepter
@@ -120,6 +140,16 @@ const act = (action) =>
                                     <div class="flex justify-between"><dt class="text-gray-500">Au</dt><dd class="text-gray-900">{{ booking.end_date }}</dd></div>
                                     <div class="flex justify-between"><dt class="text-gray-500">Durée</dt><dd class="text-gray-900">{{ booking.total_days }} jour(s)</dd></div>
                                     <div class="flex justify-between"><dt class="text-gray-500">Retrait</dt><dd class="text-gray-900">{{ booking.pickup_location }}</dd></div>
+                                    <div v-if="booking.start_mileage !== null" class="flex justify-between">
+                                        <dt class="text-gray-500">Compteur</dt>
+                                        <dd class="text-gray-900">
+                                            {{ price(booking.start_mileage) }} km
+                                            <template v-if="booking.end_mileage !== null">
+                                                → {{ price(booking.end_mileage) }} km
+                                                ({{ price(booking.end_mileage - booking.start_mileage) }} km parcourus)
+                                            </template>
+                                        </dd>
+                                    </div>
                                     <div v-if="booking.with_driver" class="flex justify-between">
                                         <dt class="text-gray-500">Option</dt><dd class="text-gray-900">Avec chauffeur</dd>
                                     </div>

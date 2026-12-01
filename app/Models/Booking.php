@@ -15,6 +15,11 @@ class Booking extends Model
     public const STATUS_CANCELLED = 'cancelled';
     public const STATUS_EXPIRED = 'expired';
 
+    /** Venue du site public. */
+    public const SOURCE_PLATFORM = 'platform';
+    /** Saisie par l'agence pour un client venu au comptoir ou au téléphone. */
+    public const SOURCE_COUNTER = 'counter';
+
     /**
      * Statuses that hold a vehicle's dates. The availability engine reads this
      * list, so adding a status here is the only change needed to make it block.
@@ -26,13 +31,13 @@ class Booking extends Model
     ];
 
     protected $fillable = [
-        'booking_reference', 'vehicle_id', 'agency_id', 'client_id',
+        'booking_reference', 'vehicle_id', 'agency_id', 'source', 'client_id',
         'start_date', 'end_date', 'pickup_location', 'dropoff_location', 'total_days',
         'client_name', 'client_phone', 'client_email', 'driver_license_number',
         'with_driver', 'vehicle_price_dzd', 'driver_price_dzd', 'total_price_dzd',
         'deposit_dzd', 'price_breakdown', 'status', 'cancellation_reason', 'cancelled_by',
         'client_note', 'confirmed_at', 'started_at', 'completed_at', 'cancelled_at',
-        'expires_at', 'review_invited_at', 'reminded_at',
+        'expires_at', 'review_invited_at', 'reminded_at', 'start_mileage', 'end_mileage',
     ];
 
     protected function casts(): array
