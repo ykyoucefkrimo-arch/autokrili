@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Agency;
 
 use App\Http\Controllers\Controller;
 use App\Models\Vehicle;
+use App\Services\FleetService;
 use App\Services\ListingQuotaService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -16,8 +17,10 @@ use Inertia\Response;
  */
 class DashboardController extends Controller
 {
-    public function __construct(private readonly ListingQuotaService $quotas)
-    {
+    public function __construct(
+        private readonly ListingQuotaService $quotas,
+        private readonly FleetService $fleet,
+    ) {
     }
 
     public function __invoke(Request $request): Response
@@ -52,6 +55,18 @@ class DashboardController extends Controller
                 'draft' => (int) ($byStatus[Vehicle::STATUS_DRAFT] ?? 0),
                 'views' => (int) $agency->vehicles()->sum('views_count'),
             ],
+            // Le résumé de la flotte : une assurance expirée doit se voir dès
+            // la connexion, pas seulement à qui pense à ouvrir l'écran.
+            'fleet' => (function () use ($agency) {
+                $overview = $this->fleet->overview($agency);
+
+                return [
+                    'kpis' => $overview['kpis'],
+                    'alerts' => $overview['alerts']->take(3)->values(),
+                    'departures' => count($overview['today']['departures']),
+                    'returns' => count($overview['today']['returns']),
+                ];
+            })(),
         ]);
     }
 }

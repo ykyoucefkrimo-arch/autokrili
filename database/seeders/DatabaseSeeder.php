@@ -22,6 +22,9 @@ class DatabaseSeeder extends Seeder
             // Trente jours de statistiques, quelques reservations et avis (§13) :
             // un graphique de zeros n'apprend rien sur le graphique.
             DemoActivitySeeder::class,
+            // Papiers, entretiens et une location au comptoir : le tableau de
+            // flotte sans alerte ne montrerait pas à quoi il sert.
+            DemoFleetSeeder::class,
         ]);
     }
 }

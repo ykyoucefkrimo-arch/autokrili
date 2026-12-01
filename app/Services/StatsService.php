@@ -118,7 +118,12 @@ class StatsService
             ->selectRaw('COALESCE(SUM(views),0) v, COALESCE(SUM(contact_clicks),0) c, COALESCE(SUM(bookings_count),0) b')
             ->first();
 
-        $bookings = $agency->bookings()->where('created_at', '>=', $from);
+        // Les locations saisies au comptoir ne sont pas venues du site : les
+        // compter ici ferait monter le taux de conversion d'annonces que
+        // personne n'a vues. Le tableau de flotte, lui, les compte toutes.
+        $bookings = $agency->bookings()
+            ->where('source', Booking::SOURCE_PLATFORM)
+            ->where('created_at', '>=', $from);
 
         return [
             'views' => (int) $stats->v,
@@ -128,6 +133,7 @@ class StatsService
                 Booking::STATUS_CONFIRMED, Booking::STATUS_IN_PROGRESS, Booking::STATUS_COMPLETED,
             ])->count(),
             'revenue' => (int) $agency->bookings()
+                ->where('source', Booking::SOURCE_PLATFORM)
                 ->whereIn('status', [Booking::STATUS_CONFIRMED, Booking::STATUS_IN_PROGRESS, Booking::STATUS_COMPLETED])
                 ->where('start_date', '>=', $from->toDateString())
                 ->sum('total_price_dzd'),
@@ -219,6 +225,7 @@ class StatsService
     private function weekdays(Agency $agency, Carbon $from): array
     {
         $bookings = $agency->bookings()
+            ->where('source', Booking::SOURCE_PLATFORM)
             ->where('created_at', '>=', $from)
             ->get(['created_at'])
             ->groupBy(fn (Booking $b) => (int) $b->created_at->dayOfWeek)

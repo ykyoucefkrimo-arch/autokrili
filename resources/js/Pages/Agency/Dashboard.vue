@@ -6,6 +6,7 @@ defineProps({
     agency: { type: Object, required: true },
     plan: { type: Object, default: null },
     listings: { type: Object, required: true },
+    fleet: { type: Object, default: null },
 });
 </script>
 
@@ -92,11 +93,28 @@ defineProps({
                     </div>
                 </div>
 
-                <div class="rounded-lg bg-white p-6 shadow-sm">
-                    <h3 class="font-semibold text-gray-900">Réservations</h3>
-                    <p class="mt-2 text-sm text-gray-600">
-                        Le calendrier et le suivi des réservations arrivent à la prochaine étape
-                        du projet.
+                <div v-if="fleet && fleet.kpis.vehicles" class="rounded-carte bg-white p-6 shadow-carte">
+                    <div class="flex flex-wrap items-baseline justify-between gap-2">
+                        <h3 class="font-semibold text-encre-900">Ma flotte aujourd’hui</h3>
+                        <Link :href="route('agency.fleet.index')" class="text-sm font-semibold text-marque-600 hover:underline">
+                            Ouvrir le tableau de flotte
+                        </Link>
+                    </div>
+                    <p class="mt-2 text-sm text-encre-600">
+                        {{ fleet.kpis.rented }} en location · {{ fleet.kpis.available }} disponible(s)
+                        <template v-if="fleet.kpis.immobilised"> · {{ fleet.kpis.immobilised }} immobilisé(s)</template>
+                        <template v-if="fleet.departures || fleet.returns">
+                            — {{ fleet.departures }} départ(s) et {{ fleet.returns }} retour(s) à traiter
+                        </template>
+                    </p>
+                    <ul v-if="fleet.alerts.length" class="mt-3 space-y-1.5">
+                        <li v-for="(alert, i) in fleet.alerts" :key="i" class="flex items-center gap-2 text-sm text-encre-800">
+                            <span class="h-2 w-2 shrink-0 rounded-full" :class="alert.level === 'danger' ? 'bg-red-600' : 'bg-amber-500'" />
+                            <span class="min-w-0 truncate">{{ alert.vehicle }} — {{ alert.message }}</span>
+                        </li>
+                    </ul>
+                    <p v-if="fleet.kpis.danger + fleet.kpis.warning > fleet.alerts.length" class="mt-1 text-xs text-encre-500">
+                        et {{ fleet.kpis.danger + fleet.kpis.warning - fleet.alerts.length }} autre(s) alerte(s)
                     </p>
                 </div>
             </div>
